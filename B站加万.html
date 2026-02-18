@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="img-src * data:;">
+    <title>B站视频封面UI复刻（修复Failed to fetch）</title>
+    <style>
+        /* 保留所有原有样式 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+        body {
+            background-color: #f4f5f7;
+            padding: 20px;
+        }
+        .bilibili-play-counter {
+            max-width: 1200px;
+            padding: 24px;
+            border: 1px solid #e5e7eb;
+            border-radius: 12px;
+            background: #fff;
+            margin: 0 auto;
+        }
+        .input-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #1d2129;
+            font-size: 16px;
+        }
+        input {
+            width: 100%;
+            max-width: 300px;
+            padding: 10px 16px;
+            border: 1px solid #d0d6dd;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.2s;
+        }
+        input:focus {
+            outline: none;
+            border-color: #fb7299;
+            box-shadow: 0 0 0 2px rgba(251, 114, 153, 0.1);
+        }
+        button {
+            background: #fb7299;
+            color: #fff;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-right: 12px;
+            transition: background 0.2s;
+        }
+        button:hover {
+            background: #f85479;
+        }
+        button:active {
+            background: #f53863;
+        }
+        .config-group {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        .config-group input {
+            width: 100px;
+        }
+        .result-area {
+            margin-top: 24px;
+            padding: 20px;
+            border-radius: 8px;
+            background: #fff;
+            min-height: 60px;
+            font-size: 16px;
+            color: #1d2129;
+        }
+        .error {
+            color: #f53f3f;
+            background: #fff2f2;
+            border: 1px solid #ffccc7;
+        }
+        .success {
+            color: #00a870;
+            background: #f0fff4;
+            border: 1px solid #b7eb8f;
+        }
+        .bilibili-card-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 24px;
+            width: 100%;
+        }
+        .bilibili-video-card {
+            width: 100%;
+            max-width: 300px;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .bilibili-video-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+        }
+        .bilibili-cover-wrapper {
+            position: relative;
+            width: 100%;
+            height: 0;
+            padding-bottom: 56.25%;
+            border-radius: 8px;
+            overflow: hidden;
+            background: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .bilibili-cover-img {
+            position: relative;
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            transition: opacity 0.2s;
+            opacity: 1 !important;
+        }
+        .bilibili-duration-tag {
+            position: absolute;
+            bottom: 8px;
+            right: 8px;
+            padding: 2px 6px;
+            background: rgba(0, 0, 0, 0.8);
+            color: #fff;
+            font-size: 12px;
+            line-height: 1.2;
+            border-radius: 4px;
+            font-weight: 500;
+            z-index: 10;
+            transition: background 0.2s;
+        }
+        .bilibili-video-card:hover .bilibili-duration-tag {
+            background: rgba(0, 0, 0, 0.9);
+        }
+        .bilibili-stats-tag {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            padding: 2px 6px;
+            background: rgba(0, 0, 0, 0.6);
+            color: #fff;
+            font-size: 12px;
+            line-height: 1.2;
+            border-radius: 4px;
+            font-weight: 400;
+            z-index: 9;
+            visibility: hidden;
+        }
+        .bilibili-video-info {
+            padding: 12px 0 4px;
+        }
+        .bilibili-video-title {
+            font-size: 16px;
+            color: #1d2129;
+            line-height: 1.5;
+            margin-bottom: 8px;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            font-weight: 500;
+        }
+        .bilibili-video-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 14px;
+            color: #86909c;
+            line-height: 1.4;
+        }
+        .bilibili-up-name {
+            max-width: 60%;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .bilibili-play-count {
+            white-space: nowrap;
+        }
+        .cover-error, .loading-tip {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #86909c;
+            font-size: 14px;
+            background: #f5f5f5;
+            z-index: 5;
+        }
+        #coverCanvas {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="bilibili-play-counter">
+        <div class="input-group">
+            <label for="bvid">B站视频BV号</label>
+            <input type="text" id="bvid" placeholder="例如：BV1xx411c7mu" value="BV1xx411c7mu">
+        </div>
+        <div class="config-group">
+            <label for="interval">刷新间隔（秒）</label>
+            <input type="number" id="interval" min="5" value="10">
+            <button id="startBtn">开始监测</button>
+            <button id="stopBtn">停止监测</button>
+        </div>
+        <div class="result-area" id="result">
+            请输入BV号并点击「开始监测」
+        </div>
+    </div>
+
+    <canvas id="coverCanvas"></canvas>
+
+    <script>
+        let refreshTimer = null;
+        // 本地缓存：用于代理失效时降级展示
+        let videoDataCache = {};
+        // 跨域代理列表（优先级从高到低）
+        const PROXY_LIST = [
+            'https://proxy.cors.sh/?',          // 稳定代理1
+            'https://api.allorigins.win/get?url=', // 稳定代理2
+            'https://cors-anywhere.herokuapp.com/' // 备用代理3
+        ];
+
+        const BILIBILI_UI_CONFIG = {
+            playTag: {
+                left: 8,          // 播放量标签左偏移（像素）
+                top: 8,           // 播放量标签上偏移（像素）
+                paddingX: 6,      // 标签水平内边距（像素）
+                paddingY: 2,      // 标签垂直内边距（像素）
+                fontSize: 12,     // 标签字体大小（像素）
+                lineHeight: 1.2,  // 标签行高
+                bgOpacity: 0.6,   // 标签背景透明度
+                bgColor: '#000',  // 标签背景色
+                textColor: '#fff' // 标签文字色
+            },
+            wanText: {
+                fontSize: 12,     // "万"字字体大小（和B站一致）
+                fontWeight: 400,  // 字体粗细（匹配B站）
+                textColor: '#fff',// 文字颜色
+                marginLeft: 1,    // 距播放量标签右端的间距（像素）
+                bgPaddingX: 3,    // "万"字背景水平内边距
+                bgPaddingY: 2     // "万"字背景垂直内边距
+            }
+        };
+        
+        function formatNumber(num) {
+            if (!num) return '0';
+            return num.toString();
+        }
+
+        function formatDuration(seconds) {
+            if (!seconds || seconds < 0) return '00:00';
+            
+            const hours = Math.floor(seconds / 3600);
+            const minutes = Math.floor((seconds % 3600) / 60);
+            const secs = Math.floor(seconds % 60);
+            
+            if (hours > 0) {
+                return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+            } else {
+                return `${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+            }
+        }
+
+        function getProxyCoverUrl(originalUrl) {
+            try {
+                let proxyUrl = originalUrl.replace('i0.hdslb.com', 'i2.hdslb.com')
+                                         .replace('i1.hdslb.com', 'i2.hdslb.com')
+                                         .replace('i3.hdslb.com', 'i2.hdslb.com');
+                if (!proxyUrl.includes('@')) {
+                    proxyUrl += '@300w_168h_1c_90q';
+                }
+                return proxyUrl;
+            } catch (e) {
+                return originalUrl;
+            }
+        }
+
+        async function drawWanTextOnCover(imgUrl, playCount) {
+            return new Promise((resolve, reject) => {
+                const canvas = document.getElementById('coverCanvas');
+                const ctx = canvas.getContext('2d');
+                const img = new Image();
+                img.crossOrigin = 'anonymous';
+                
+                img.onload = function() {
+                    canvas.width = img.width;
+                    canvas.height = img.height;
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    ctx.drawImage(img, 0, 0);
+                    
+                    if (playCount < 10000) {
+                        const playCountStr = formatNumber(playCount);
+                        const ui = BILIBILI_UI_CONFIG;
+                        
+                        ctx.font = `${ui.playTag.fontWeight} ${ui.playTag.fontSize}px sans-serif`;
+                        const textWidth = ctx.measureText(`${playCountStr} 播放`).width;
+                        const tagTotalWidth = textWidth + 2 * ui.playTag.paddingX;
+                        const tagTotalHeight = ui.playTag.fontSize * ui.playTag.lineHeight + 2 * ui.playTag.paddingY;
+                        
+                        const tagRightX = ui.playTag.left + tagTotalWidth;
+                        const tagCenterY = ui.playTag.top + tagTotalHeight / 2;
+                        
+                        const wanX = tagRightX + ui.wanText.marginLeft;
+                        const wanY = tagCenterY + ui.playTag.fontSize / 2;
+                        
+                        ctx.fillStyle = `${ui.playTag.bgColor}${Math.floor(ui.playTag.bgOpacity * 255).toString(16).padStart(2, '0')}`;
+                        const wanTextWidth = ctx.measureText('万').width;
+                        const wanBgWidth = wanTextWidth + 2 * ui.wanText.bgPaddingX;
+                        const wanBgHeight = tagTotalHeight;
+                        const wanBgX = wanX - ui.wanText.bgPaddingX;
+                        const wanBgY = ui.playTag.top;
+                        
+                        ctx.beginPath();
+                        ctx.roundRect(wanBgX, wanBgY, wanBgWidth, wanBgHeight, 4);
+                        ctx.fill();
+                        
+                        ctx.fillStyle = ui.wanText.textColor;
+                        ctx.font = `${ui.wanText.fontWeight} ${ui.wanText.fontSize}px sans-serif`;
+                        ctx.textBaseline = 'bottom';
+                        ctx.fillText('万', wanX, wanY);
+                        
+                        ctx.fillStyle = `${ui.playTag.bgColor}${Math.floor(ui.playTag.bgOpacity * 255).toString(16).padStart(2, '0')}`;
+                        ctx.beginPath();
+                        ctx.roundRect(ui.playTag.left, ui.playTag.top, tagTotalWidth, tagTotalHeight, 4);
+                        ctx.fill();
+                        
+                        ctx.fillStyle = ui.playTag.textColor;
+                        ctx.fillText(`${playCountStr} 播放`, ui.playTag.left + ui.playTag.paddingX, ui.playTag.top + ui.playTag.paddingY + ui.playTag.fontSize);
+                    }
+                    
+                    const base64Url = canvas.toDataURL('image/png');
+                    resolve(base64Url);
+                };
+                
+                img.onerror = function() {
+                    reject(new Error('封面加载失败，无法绘制文字'));
+                };
+                
+                img.src = imgUrl;
+            });
+        }
+
+        /**
+         * 带重试和多代理的B站API请求函数
+         * @param {string} bvid BV号
+         * @param {number} proxyIndex 当前使用的代理索引
+         * @param {number} retryCount 已重试次数
+         * @returns {Promise<Object>} 视频信息
+         */
+        async function requestBilibiliApi(bvid, proxyIndex = 0, retryCount = 0) {
+            // 超过代理列表长度或重试次数，返回失败
+            if (proxyIndex >= PROXY_LIST.length || retryCount >= 2) {
+                return { success: false, msg: '所有代理请求均失败，请稍后重试' };
+            }
+
+            const apiUrl = `https://api.bilibili.com/x/web-interface/view?bvid=${bvid}`;
+            let fullUrl = '';
+            
+            // 不同代理的URL拼接规则
+            if (PROXY_LIST[proxyIndex].includes('allorigins.win')) {
+                fullUrl = PROXY_LIST[proxyIndex] + encodeURIComponent(apiUrl);
+            } else if (PROXY_LIST[proxyIndex].includes('cors-anywhere')) {
+                fullUrl = PROXY_LIST[proxyIndex] + apiUrl;
+            } else {
+                fullUrl = PROXY_LIST[proxyIndex] + encodeURIComponent(apiUrl);
+            }
+
+            try {
+                // 创建AbortController控制超时
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 10000); // 10秒超时
+
+                const response = await fetch(fullUrl, {
+                    method: 'GET',
+                    signal: controller.signal,
+                    headers: {
+                        // 简化请求头，降低拦截概率
+                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36',
+                        'Accept': 'application/json'
+                    },
+                    cache: 'no-cache'
+                });
+
+                clearTimeout(timeoutId);
+
+                if (!response.ok) {
+                    // 当前代理失败，切换下一个代理
+                    return requestBilibiliApi(bvid, proxyIndex + 1, retryCount);
+                }
+
+                // 处理不同代理的返回格式
+                let data = {};
+                if (PROXY_LIST[proxyIndex].includes('allorigins.win')) {
+                    const proxyData = await response.json();
+                    if (proxyData.status.http_code !== 200) {
+                        return requestBilibiliApi(bvid, proxyIndex + 1, retryCount);
+                    }
+                    data = JSON.parse(proxyData.contents);
+                } else {
+                    data = await response.json();
+                }
+
+                if (data.code === 0) {
+                    const videoData = data.data;
+                    const baseCoverUrl = videoData.pic.replace(/@[\w\d_.-]+$/, '');
+                    const coverUrl = getProxyCoverUrl(baseCoverUrl);
+                    
+                    const result = {
+                        success: true,
+                        coverUrl: coverUrl,
+                        title: videoData.title,
+                        duration: formatDuration(videoData.duration),
+                        upName: videoData.owner.name,
+                        playCount: formatNumber(videoData.stat.view),
+                        realPlayCount: videoData.stat.view
+                    };
+                    
+                    // 缓存数据
+                    videoDataCache[bvid] = result;
+                    return result;
+                } else {
+                    return { success: false, msg: `API返回错误：${data.message || '未知错误'}` };
+                }
+            } catch (error) {
+                console.log(`代理${proxyIndex + 1}请求失败：`, error.message);
+                // 超时/网络错误，切换代理或重试
+                if (error.name === 'AbortError') {
+                    return requestBilibiliApi(bvid, proxyIndex + 1, retryCount);
+                } else {
+                    // 同一代理重试1次
+                    return requestBilibiliApi(bvid, proxyIndex, retryCount + 1);
+                }
+            }
+        }
+
+        async function getVideoInfo(bvid) {
+            if (!bvid || !bvid.startsWith('BV')) {
+                return { success: false, msg: '请输入有效的BV号（以BV开头）' };
+            }
+
+            // 先尝试请求API
+            const apiResult = await requestBilibiliApi(bvid);
+            
+            // API请求失败，使用缓存数据降级
+            if (!apiResult.success && videoDataCache[bvid]) {
+                console.log('API请求失败，使用缓存数据');
+                return {
+                    ...videoDataCache[bvid],
+                    success: true,
+                    msg: '当前代理不可用，展示缓存数据（可能不是最新）'
+                };
+            }
+
+            return apiResult;
+        }
+
+        async function refreshVideoInfo() {
+            const bvidInput = document.getElementById('bvid');
+            const resultArea = document.getElementById('result');
+            const bvid = bvidInput.value.trim();
+
+            resultArea.className = 'result-area success';
+            resultArea.innerHTML = `
+                <div class="bilibili-card-container">
+                    <div class="bilibili-video-card">
+                        <div class="bilibili-cover-wrapper">
+                            <div class="loading-tip">加载中...</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            const result = await getVideoInfo(bvid);
+            if (result.success) {
+                try {
+                    const finalCoverUrl = result.realPlayCount < 10000 
+                        ? await drawWanTextOnCover(result.coverUrl, result.realPlayCount)
+                        : result.coverUrl;
+
+                    resultArea.innerHTML = `
+                        <div class="bilibili-card-container">
+                            <div class="bilibili-video-card">
+                                <div class="bilibili-cover-wrapper">
+                                    <img src="${finalCoverUrl}" alt="${result.title}" class="bilibili-cover-img"
+                                         onload="this.style.opacity=1"
+                                         onerror="this.outerHTML='<div class=cover-error>封面加载失败<br>请刷新重试</div>'">
+                                    <div class="bilibili-stats-tag">${result.playCount} 播放</div>
+                                    <div class="bilibili-duration-tag">${result.duration}</div>
+                                </div>
+                                <div class="bilibili-video-info">
+                                    <div class="bilibili-video-title">${result.title}</div>
+                                    <div class="bilibili-video-meta">
+                                        <div class="bilibili-up-name">UP主：${result.upName}</div>
+                                        <div class="bilibili-play-count">${result.playCount} 播放${result.realPlayCount < 10000 ? '（已添加"万"字）' : ''}</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div style="width:100%; padding:12px 0; font-size:14px; color:#86909c;">
+                            最后更新：${new Date().toLocaleString()} | 精确播放量：${result.realPlayCount}
+                            ${result.msg ? `<br>提示：${result.msg}` : ''}
+                        </div>
+                    `;
+                } catch (drawError) {
+                    resultArea.innerHTML = `
+                        <div class="bilibili-card-container">
+                            <div class="bilibili-video-card">
+                                <div class="bilibili-cover-wrapper">
+                                    <img src="${result.coverUrl}" alt="${result.title}" class="bilibili-cover-img"
+                                         onerror="this.outerHTML='<div class=cover-error>封面加载失败</div>'">
+                                    <div class="bilibili-stats-tag">${result.playCount} 播放</div>
+                                    <div class="bilibili-duration-tag">${result.duration}</div>
+                                </div>
+                                <div class="bilibili-video-info">
+                                    <div class="bilibili-video-title">${result.title}</div>
+                                    <div class="bilibili-video-meta">
+                                        <div class="bilibili-up-name">UP主：${result.upName}</div>
+                                        <div class="bilibili-play-count">${result.playCount} 播放</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div style="width:100%; padding:12px 0; font-size:14px; color:#86909c;">
+                            最后更新：${new Date().toLocaleString()} | 精确播放量：${result.realPlayCount}
+                            <br>提示：${drawError.message}
+                            ${result.msg ? `<br>额外提示：${result.msg}` : ''}
+                        </div>
+                    `;
+                }
+            } else {
+                resultArea.className = 'result-area error';
+                resultArea.innerHTML = `<div style="padding:8px 0;">${result.msg}</div>`;
+            }
+        }
+
+        document.getElementById('startBtn').addEventListener('click', () => {
+            if (refreshTimer) clearInterval(refreshTimer);
+            
+            const interval = document.getElementById('interval').value * 1000;
+            refreshVideoInfo();
+            refreshTimer = setInterval(refreshVideoInfo, interval);
+            
+            document.getElementById('result').innerHTML = '<div style="padding:8px 0;">已开始实时监测...</div>';
+        });
+
+        document.getElementById('stopBtn').addEventListener('click', () => {
+            if (refreshTimer) {
+                clearInterval(refreshTimer);
+                refreshTimer = null;
+                document.getElementById('result').innerHTML = '<div style="padding:8px 0;">已停止监测</div>';
+            }
+        });
+
+        window.onload = () => {
+            refreshVideoInfo();
+        };
+    </script>
+</body>
+</html>
